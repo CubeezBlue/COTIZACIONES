@@ -21,6 +21,18 @@ return [
             'clave_inicial' => 'CAMBIAR-por-una-clave-larga',
             'archivos'      => __DIR__ . '/datos-cotizaciones/gea',
         ],
+        // Versión de prueba para mostrar a clientes: muestra la clave en pantalla,
+        // se carga sola con datos de ejemplo y tiene un botón para restablecerla.
+        'demo-coti.np-websolutions.com' => [
+            'nombre'        => 'Metalúrgica Demo',
+            'db_host'       => 'localhost',
+            'db_name'       => 'u000000000_demo',
+            'db_user'       => 'u000000000_demo',
+            'db_pass'       => 'CAMBIAR',
+            'clave_inicial' => 'demo2027',
+            'archivos'      => __DIR__ . '/datos-cotizaciones/demo',
+            'demo'          => true,
+        ],
         // 'otro-coti.np-websolutions.com' => [ ... ],
     ],
 ];

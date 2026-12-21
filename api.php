@@ -112,7 +112,9 @@ try {
     case 'ping':
         crear_tablas();
         $cf = json_decode(ajuste('cfg') ?? 'null', true);
-        out(['ok' => true, 'auth' => !empty($_SESSION['ok'][$host]), 'empresa' => (is_array($cf) && !empty($cf['empresa'])) ? $cf['empresa'] : ($EMP['nombre'] ?? '')]);
+        $resp = ['ok' => true, 'auth' => !empty($_SESSION['ok'][$host]), 'empresa' => (is_array($cf) && !empty($cf['empresa'])) ? $cf['empresa'] : ($EMP['nombre'] ?? '')];
+        if (!empty($EMP['demo'])) { $resp['demo'] = true; $resp['clave_demo'] = (string)($EMP['clave_inicial'] ?? ''); }
+        out($resp);
 
     case 'login':
         requiere_post();
@@ -245,8 +247,17 @@ try {
         set_ajuste('cfg', json_encode($limpio, JSON_UNESCAPED_UNICODE));
         out(['ok' => true]);
 
+    case 'reset':
+        requiere_login(); requiere_post();
+        if (empty($EMP['demo'])) out(['error' => 'Solo disponible en la versión de prueba.'], 403);
+        db()->exec('DELETE FROM cotizaciones');
+        db()->prepare('DELETE FROM ajustes WHERE k = ?')->execute(['cfg']);
+        foreach (glob(carpeta() . '/*') ?: [] as $f) if (is_file($f)) unlink($f);
+        out(['ok' => true]);
+
     case 'password':
         requiere_login(); requiere_post();
+        if (!empty($EMP['demo'])) out(['error' => 'En la versión de prueba la clave no se cambia.'], 403);
         $b = body();
         $hash = ajuste('clave');
         if ($hash === null || !password_verify((string)($b['actual'] ?? ''), $hash)) out(['error' => 'La clave actual no es correcta.'], 403);

@@ -39,9 +39,12 @@ header .emp{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:9
 #login h1{font-size:30px}#login p{margin:0;color:#b9c4e4}
 #login input{border:0;border-radius:10px;padding:12px 14px;font-size:16px;min-height:48px;background:#fff;color:#0b1530}
 #login .err{color:#ffb3cb;min-height:1.4em}
+.demob{background:#ffffff1a;border:1px dashed #ffffff66;border-radius:10px;padding:10px 12px;font-size:15px}
+.demob b{font-size:18px;letter-spacing:.04em}
+.dtag{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:99px;background:var(--acc);color:#fff;font-size:13px;font-weight:700;vertical-align:middle}
 #net{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;background:var(--acc);color:#fff;padding:12px 16px;border-radius:12px;max-width:min(560px,92vw);box-shadow:0 8px 30px #0005}
 </style>
-<div id="login" hidden><form id="lForm"><h1 id="lTit">Seguimiento de cotizaciones</h1><p>Ingresá la clave de la empresa.</p><input type="password" id="lPass" autocomplete="current-password" aria-label="Clave" required><button class="pri" type="submit">Entrar</button><div class="err" id="lErr" aria-live="polite"></div></form></div>
+<div id="login" hidden><form id="lForm"><h1 id="lTit">Seguimiento de cotizaciones</h1><p id="lSub">Ingresá la clave de la empresa.</p><div class="demob" id="lDemo" hidden></div><input type="password" id="lPass" autocomplete="current-password" aria-label="Clave" required><button class="pri" type="submit">Entrar</button><div class="err" id="lErr" aria-live="polite"></div></form></div>
 <div id="net" role="alert" hidden></div>
 <header>
   <div class="wrap">
@@ -291,6 +294,11 @@ dialog::backdrop{background:#0b1f4bb0}
       <div class="two"><label class="fl"><span>Clave actual</span><input type="password" id="cPa" autocomplete="current-password"></label><label class="fl"><span>Clave nueva (8 o más caracteres)</span><input type="password" id="cPn" autocomplete="new-password"></label></div>
       <div class="acts"><button class="sm" id="cPass">Cambiar clave</button><span class="hint" id="cPmsg" aria-live="polite"></span></div>
     </div>
+    <div id="cDemoW" hidden style="display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px">
+      <span style="font-weight:600">Versión de prueba</span>
+      <p class="hint" style="font-size:14px">Borra todo lo cargado y vuelve a poner las cotizaciones de ejemplo. Usalo antes de cada demostración.</p>
+      <div class="acts"><button class="sm danger" id="cReset">Restablecer datos de ejemplo</button><span class="hint" id="cRmsg" aria-live="polite"></span></div>
+    </div>
   </div>
 </dialog>
 
@@ -324,7 +332,7 @@ let db=null;const mem={cots:new Map(),pdfs:new Map(),cfg:null};
 function openDB(){return new Promise(r=>{try{const q=indexedDB.open('cotizaciones',1);q.onupgradeneeded=()=>{const d=q.result;d.createObjectStore('cots',{keyPath:'numero'});d.createObjectStore('pdfs');d.createObjectStore('cfg')};q.onsuccess=()=>{db=q.result;r()};q.onerror=()=>r()}catch(e){r()}})}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(null);try{const t=db.transaction(store,mode);const s=t.objectStore(store);const out=fn(s);t.oncomplete=()=>res(out&&out.result!==undefined?out.result:out);t.onerror=()=>rej(t.error)}catch(e){res(null)}})}
 /* Modo servidor: si la página se sirve junto a api.php (Hostinger), los datos van a MySQL y se comparten. */
-let SERVER=false,wq=Promise.resolve();
+let SERVER=false,DEMO=false,wq=Promise.resolve();
 const enqueue=f=>(wq=wq.then(f,f));
 async function api(action,{json,body,qs}={}){
   const r=await fetch('api.php?action='+action+(qs||''),{method:(json||body)?'POST':'GET',credentials:'same-origin',headers:json?{'Content-Type':'application/json'}:{},body:json?JSON.stringify(json):body});
@@ -586,19 +594,25 @@ function samples(){
   ].map(c=>({origen:'Tango',moneda:'PESOS',formaPago:'30 DIAS CUENTA CORRIENTE',iva:c.total-c.neto,cargada:c.fecha,hist:[{t:toAR(c.fecha).slice(0,5)+' 10:00',a:'Cargada (ejemplo)'}],ejemplo:true,...c}));
 }
 function showLogin(){$('login').hidden=false;setTimeout(()=>$('lPass').focus(),50)}
-async function loadServer(){const d=await api('list');cfg={...cfg,...(d.cfg||{})};const keep=curC;mem.cots.clear();(d.cots||[]).forEach(c=>mem.cots.set(c.numero,c));if(keep)mem.cots.set(keep.numero,keep);render()}
+async function loadServer(){const d=await api('list');cfg={...cfg,...(d.cfg||{})};const keep=curC;mem.cots.clear();(d.cots||[]).forEach(c=>mem.cots.set(c.numero,c));if(keep)mem.cots.set(keep.numero,keep);
+  if(DEMO&&!mem.cots.size){await seedDemo();return}render()}
+async function seedDemo(){for(const c of samples()){const x={...c};delete x.ejemplo;await put(x)}await wq;render()}
 $('lForm').addEventListener('submit',async e=>{e.preventDefault();$('lErr').textContent='';
   try{const r=await fetch('api.php?action=login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({clave:$('lPass').value})});const d=await r.json().catch(()=>({}));
     if(!r.ok){$('lErr').textContent=d.error||'Clave incorrecta.';return}
     $('lPass').value='';$('login').hidden=true;await loadServer()}catch(err){$('lErr').textContent='No hay conexión con el servidor.'}});
 $('bOut').onclick=async()=>{try{await fetch('api.php?action=logout',{method:'POST',credentials:'same-origin'})}catch(e){}mem.cots.clear();mem.pdfs.clear();render();showLogin()};
+$('cReset').onclick=async()=>{const b=$('cReset');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tocá de nuevo para confirmar';return}
+  delete b.dataset.sure;b.textContent='Restablecer datos de ejemplo';$('cRmsg').textContent='Restableciendo…';
+  try{await wq;await api('reset',{json:{}});mem.cots.clear();mem.pdfs.clear();cfg={...cfg,names:['Nico','Nati','Carla'],days:2};await seedDemo();$('cRmsg').textContent='Listo, quedó como nueva.'}catch(e){$('cRmsg').textContent=e.message}};
 $('cPass').onclick=async()=>{$('cPmsg').textContent='';try{await api('password',{json:{actual:$('cPa').value,nueva:$('cPn').value}});$('cPa').value=$('cPn').value='';$('cPmsg').textContent='Clave cambiada.'}catch(e){$('cPmsg').textContent=e.message==='auth'?'':e.message}};
 (async()=>{
   let ping=null;
   if(/^https?:$/.test(location.protocol)){try{const r=await fetch('api.php?action=ping',{credentials:'same-origin'});if((r.headers.get('content-type')||'').includes('json')){ping=await r.json().catch(()=>({error:'Respuesta inválida del servidor.'}));if(!r.ok)ping={error:ping.error||('Error '+r.status)}}}catch(e){}}
   if(ping&&!ping.ok){$('login').hidden=false;$('lForm').innerHTML='<h1>No se puede abrir la app</h1><p></p><p>Avisale a quien administra el sistema. Los datos no se perdieron.</p>';$('lForm').querySelector('p').textContent='El servidor respondió: '+ping.error;return}
   if(ping&&ping.ok){
-    SERVER=true;$('bOut').hidden=false;$('cPassW').hidden=false;if(ping.empresa){cfg.empresa=cfg.empresa||ping.empresa;$('lTit').textContent=ping.empresa;document.title='Cotizaciones · '+ping.empresa}
+    SERVER=true;DEMO=!!ping.demo;$('bOut').hidden=false;$('cPassW').hidden=DEMO;$('cDemoW').hidden=!DEMO;
+    if(DEMO){$('lSub').textContent='Versión de prueba con datos de ejemplo. Podés tocar todo.';$('lDemo').hidden=false;$('lDemo').innerHTML='Clave de prueba: <b></b>';$('lDemo').querySelector('b').textContent=ping.clave_demo||'';$('lPass').value=ping.clave_demo||'';$('hEmp').insertAdjacentHTML('afterend','<span class="dtag">DEMO</span>')}if(ping.empresa){cfg.empresa=cfg.empresa||ping.empresa;$('lTit').textContent=ping.empresa;document.title='Cotizaciones · '+ping.empresa}
     if(!ping.auth){render();showLogin();return}
     try{await loadServer()}catch(e){netErr(e)}
     const refresh=()=>{if(!$('dlg').open&&$('login').hidden&&!document.hidden)loadServer().catch(()=>{})};
