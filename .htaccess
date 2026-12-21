@@ -1,0 +1,19 @@
+# Seguimiento de cotizaciones — reglas para Hostinger (LiteSpeed/Apache)
+Options -Indexes
+DirectoryIndex index.html
+
+# Forzar HTTPS
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# Archivos que no se sirven por web
+<FilesMatch "^(config\.php|config\.example\.php|schema\.sql|README\.md|iniciar\.bat|\.gitignore|\.git.*)$">
+  Require all denied
+</FilesMatch>
+RedirectMatch 404 /\.git
+
+# Que el navegador siempre traiga la última versión de la app
+<FilesMatch "\.(html|php)$">
+  Header set Cache-Control "no-store"
+</FilesMatch>

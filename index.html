@@ -11,6 +11,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#f3f5fa,#070f26);--panel:light-dark(#fff,#0f1b3d);--ink:light-dark(#0b1530,#e8ecf7);--mute:light-dark(#5a6683,#9aa6c4);--line:light-dark(#dde2ee,#22305a);--band:#0b1f4b;--acc:#e0115f;--ok:light-dark(#0f7a4a,#3fd18d);--no:light-dark(#8a8f9c,#7d859b);--pend:light-dark(#b25e00,#ffb347)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -31,6 +32,16 @@ header p{margin:6px 0 0;color:#b9c4e4;max-width:60ch}
 .ghost{background:transparent;border:1px solid #4a5d92;color:#fff;border-radius:10px;padding:10px 14px;min-height:44px}
 .ghost:hover{border-color:#fff}
 </style>
+<style>
+#login{position:fixed;inset:0;z-index:50;background:var(--band);color:#fff;display:grid;place-items:center;padding:20px}
+#login form{width:min(380px,100%);display:grid;gap:12px}
+#login h1{font-size:30px}#login p{margin:0;color:#b9c4e4}
+#login input{border:0;border-radius:10px;padding:12px 14px;font-size:16px;min-height:48px;background:#fff;color:#0b1530}
+#login .err{color:#ffb3cb;min-height:1.4em}
+#net{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;background:var(--acc);color:#fff;padding:12px 16px;border-radius:12px;max-width:min(560px,92vw);box-shadow:0 8px 30px #0005}
+</style>
+<div id="login" hidden><form id="lForm"><h1 id="lTit">Seguimiento de cotizaciones</h1><p>Ingresá la clave de la empresa.</p><input type="password" id="lPass" autocomplete="current-password" aria-label="Clave" required><button class="pri" type="submit">Entrar</button><div class="err" id="lErr" aria-live="polite"></div></form></div>
+<div id="net" role="alert" hidden></div>
 <header>
   <div class="wrap">
     <div>
@@ -38,7 +49,7 @@ header p{margin:6px 0 0;color:#b9c4e4;max-width:60ch}
       <p>Subí el PDF de Tango, completá cómo se mandó y la app te avisa a quién hay que volver a escribir.</p>
     </div>
     <div class="hbtns">
-      <button class="ghost" id="bCfg">Configuración</button>
+      <button class="ghost" id="bCfg">Configuración</button><button class="ghost" id="bOut" hidden>Salir</button>
     </div>
   </div>
 </header>
@@ -267,6 +278,11 @@ dialog::backdrop{background:#0b1f4bb0}
     <label class="fl"><span>Mensaje de seguimiento</span><textarea id="cMsg"></textarea></label>
     <p class="hint">Podés usar {persona}, {numero} y {cliente}; se reemplazan solos.</p>
     <div class="acts"><button class="pri" id="cSave">Guardar</button></div>
+    <div id="cPassW" hidden style="display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px">
+      <span style="font-weight:600">Cambiar la clave de la empresa</span>
+      <div class="two"><label class="fl"><span>Clave actual</span><input type="password" id="cPa" autocomplete="current-password"></label><label class="fl"><span>Clave nueva (8 o más caracteres)</span><input type="password" id="cPn" autocomplete="new-password"></label></div>
+      <div class="acts"><button class="sm" id="cPass">Cambiar clave</button><span class="hint" id="cPmsg" aria-live="polite"></span></div>
+    </div>
   </div>
 </dialog>
 
@@ -299,11 +315,23 @@ if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudfl
 let db=null;const mem={cots:new Map(),pdfs:new Map(),cfg:null};
 function openDB(){return new Promise(r=>{try{const q=indexedDB.open('cotizaciones',1);q.onupgradeneeded=()=>{const d=q.result;d.createObjectStore('cots',{keyPath:'numero'});d.createObjectStore('pdfs');d.createObjectStore('cfg')};q.onsuccess=()=>{db=q.result;r()};q.onerror=()=>r()}catch(e){r()}})}
 function tx(store,mode,fn){return new Promise((res,rej)=>{if(!db)return res(null);try{const t=db.transaction(store,mode);const s=t.objectStore(store);const out=fn(s);t.oncomplete=()=>res(out&&out.result!==undefined?out.result:out);t.onerror=()=>rej(t.error)}catch(e){res(null)}})}
-const put=async c=>{mem.cots.set(c.numero,c);await tx('cots','readwrite',s=>s.put(c))};
-const del=async n=>{mem.cots.delete(n);mem.pdfs.delete(n);await tx('cots','readwrite',s=>s.delete(n));await tx('pdfs','readwrite',s=>s.delete(n))};
-const putPdf=async(n,blob)=>{mem.pdfs.set(n,blob);await tx('pdfs','readwrite',s=>s.put(blob,n))};
-const getPdf=async n=>mem.pdfs.get(n)||await tx('pdfs','readonly',s=>s.get(n));
-const saveCfg=async()=>{await tx('cfg','readwrite',s=>s.put(cfg,'cfg'))};
+/* Modo servidor: si la página se sirve junto a api.php (Hostinger), los datos van a MySQL y se comparten. */
+let SERVER=false,wq=Promise.resolve();
+const enqueue=f=>(wq=wq.then(f,f));
+async function api(action,{json,body,qs}={}){
+  const r=await fetch('api.php?action='+action+(qs||''),{method:(json||body)?'POST':'GET',credentials:'same-origin',headers:json?{'Content-Type':'application/json'}:{},body:json?JSON.stringify(json):body});
+  if(r.status===401){showLogin();throw new Error('auth')}
+  const ct=r.headers.get('content-type')||'';
+  if(!r.ok){let m='Error '+r.status;try{m=(await r.json()).error||m}catch(e){}throw new Error(m)}
+  return ct.includes('json')?r.json():r.blob();
+}
+function netErr(e){if(e&&e.message==='auth')return;const n=$('net');n.textContent='No se pudo guardar en el servidor: '+(e&&e.message||'sin conexión')+'. Revisá la conexión y volvé a intentar.';n.hidden=false;clearTimeout(n._t);n._t=setTimeout(()=>n.hidden=true,8000)}
+const put=async c=>{mem.cots.set(c.numero,c);if(SERVER){const snap=JSON.parse(JSON.stringify(c));return enqueue(()=>api('save',{json:snap}).catch(netErr))}await tx('cots','readwrite',s=>s.put(c))};
+const del=async n=>{mem.cots.delete(n);mem.pdfs.delete(n);if(SERVER)return enqueue(()=>api('delete',{json:{numero:n}}).catch(netErr));await tx('cots','readwrite',s=>s.delete(n));await tx('pdfs','readwrite',s=>s.delete(n))};
+const putPdf=async(n,blob)=>{mem.pdfs.set(n,blob);if(SERVER){const fd=new FormData();fd.append('numero',n);fd.append('archivo',blob,'archivo');return enqueue(()=>api('upload',{body:fd}).catch(netErr))}await tx('pdfs','readwrite',s=>s.put(blob,n))};
+const getPdf=async n=>{if(mem.pdfs.get(n))return mem.pdfs.get(n);if(SERVER){try{await wq;const b=await api('file',{qs:'&numero='+encodeURIComponent(n)});mem.pdfs.set(n,b);return b}catch(e){return null}}return tx('pdfs','readonly',s=>s.get(n))};
+const saveCfg=async()=>{if(SERVER)return enqueue(()=>api('config',{json:cfg}).catch(netErr));await tx('cfg','readwrite',s=>s.put(cfg,'cfg'))};
+const renameRec=async(old,v)=>{if(SERVER)return enqueue(()=>api('rename',{json:{viejo:old,nuevo:v}}));const blob=await getPdf(old);await tx('cots','readwrite',x=>x.delete(old));await tx('pdfs','readwrite',x=>x.delete(old));if(blob)await tx('pdfs','readwrite',x=>x.put(blob,v))};
 
 let cfg={names:['Nico','Nati','Carla'],days:2,msg:'Hola {persona}, ¿cómo estás? Te escribo por la cotización N° {numero} que les enviamos. ¿Pudieron verla? Quedo atento a cualquier consulta.'};
 let fEst='Todas',fWho='Todos',q='',cur=null,curC=null;
@@ -438,9 +466,9 @@ $('dTot').addEventListener('input',()=>{const c=curC;if(!c)return;c.total=parseN
 $('dTot').addEventListener('change',()=>{const c=curC;if(c)$('dTot').value=fmtNum(c.total)});
 $('dNum').addEventListener('change',async()=>{const c=curC;if(!c)return;const v=$('dNum').value.trim().replace(/\s+/g,' ');const old=c.numero;
   if(!v||v===old)return;if(mem.cots.has(v)){$('dNumHint').textContent='Ya existe una cotización con el número '+v+'.';$('dNum').value=old.startsWith('S/N ')?'':old;return}
-  const blob=await getPdf(old);if(c.numero!==old)return;
-  mem.cots.delete(old);mem.pdfs.delete(old);c.numero=v;mem.cots.set(v,c);if(cur===old)cur=v;c.hist.unshift({t:nowStamp(),a:'Número: '+v});
-  await tx('cots','readwrite',x=>x.delete(old));await tx('pdfs','readwrite',x=>x.delete(old));await put(c);if(blob)await putPdf(v,blob);
+  clearTimeout(st);const pb=mem.pdfs.get(old);
+  mem.cots.delete(old);mem.pdfs.delete(old);if(pb)mem.pdfs.set(v,pb);c.numero=v;mem.cots.set(v,c);if(cur===old)cur=v;c.hist.unshift({t:nowStamp(),a:'Número: '+v});
+  try{await renameRec(old,v)}catch(e){netErr(e)}await put(c);
   $('dNumHint').textContent='';head(c);acts(c);render()});bind('dCont','contacto');bind('dPers','persona');bind('dObs','obs');bind('dNext','next');
 $('dCanal').addEventListener('change',()=>{const c=curC;if(c){c.canal=$('dCanal').value;acts(c);save()}});
 async function showPdf(n){
@@ -547,7 +575,25 @@ function samples(){
     {numero:'X 0000100001906',fecha:A(-1),cliente:'Construcciones Alta Gracia',total:6480000,neto:5355371,validez:10,items:9,estado:'Pendiente',cotizo:'Carla',canal:'WhatsApp',contacto:'351 555-0106',persona:'Paula',obs:'',next:A(1)}
   ].map(c=>({origen:'Tango',moneda:'PESOS',formaPago:'30 DIAS CUENTA CORRIENTE',iva:c.total-c.neto,cargada:c.fecha,hist:[{t:toAR(c.fecha).slice(0,5)+' 10:00',a:'Cargada (ejemplo)'}],ejemplo:true,...c}));
 }
+function showLogin(){$('login').hidden=false;setTimeout(()=>$('lPass').focus(),50)}
+async function loadServer(){const d=await api('list');cfg={...cfg,...(d.cfg||{})};const keep=curC;mem.cots.clear();(d.cots||[]).forEach(c=>mem.cots.set(c.numero,c));if(keep)mem.cots.set(keep.numero,keep);render()}
+$('lForm').addEventListener('submit',async e=>{e.preventDefault();$('lErr').textContent='';
+  try{const r=await fetch('api.php?action=login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({clave:$('lPass').value})});const d=await r.json().catch(()=>({}));
+    if(!r.ok){$('lErr').textContent=d.error||'Clave incorrecta.';return}
+    $('lPass').value='';$('login').hidden=true;await loadServer()}catch(err){$('lErr').textContent='No hay conexión con el servidor.'}});
+$('bOut').onclick=async()=>{try{await fetch('api.php?action=logout',{method:'POST',credentials:'same-origin'})}catch(e){}mem.cots.clear();mem.pdfs.clear();render();showLogin()};
+$('cPass').onclick=async()=>{$('cPmsg').textContent='';try{await api('password',{json:{actual:$('cPa').value,nueva:$('cPn').value}});$('cPa').value=$('cPn').value='';$('cPmsg').textContent='Clave cambiada.'}catch(e){$('cPmsg').textContent=e.message==='auth'?'':e.message}};
 (async()=>{
+  let ping=null;
+  if(/^https?:$/.test(location.protocol)){try{const r=await fetch('api.php?action=ping',{credentials:'same-origin'});if(r.ok&&(r.headers.get('content-type')||'').includes('json'))ping=await r.json()}catch(e){}}
+  if(ping&&ping.ok){
+    SERVER=true;$('bOut').hidden=false;$('cPassW').hidden=false;if(ping.empresa){$('lTit').textContent=ping.empresa;document.title='Cotizaciones · '+ping.empresa}
+    if(!ping.auth){render();showLogin();return}
+    try{await loadServer()}catch(e){netErr(e)}
+    const refresh=()=>{if(!$('dlg').open&&$('login').hidden&&!document.hidden)loadServer().catch(()=>{})};
+    setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);
+    return;
+  }
   await openDB();
   try{const c=await tx('cfg','readonly',s=>s.get('cfg'));if(c)cfg={...cfg,...c}}catch(e){}
   let list=[];try{list=(await tx('cots','readonly',s=>s.getAll()))||[]}catch(e){}

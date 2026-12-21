@@ -1,4 +1,8 @@
+# Configuración con claves: vive solo en el servidor
+config.php
+datos-cotizaciones/
 node_modules/
+test.html
 .env
 .env.local
 .vercel
