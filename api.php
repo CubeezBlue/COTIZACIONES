@@ -17,10 +17,16 @@ function out($data, int $code = 200): void {
     exit;
 }
 
-if (!is_file(__DIR__ . '/config.php')) {
-    out(['error' => 'Falta config.php en el servidor (copiá config.example.php).'], 500);
+// La configuración vive FUERA de public_html para que ningún despliegue de Git la borre.
+// Con la app en public_html/cotizaciones, el archivo va en la carpeta del dominio:
+//   domains/np-websolutions.com/cotizaciones-config.php
+$candidatos = [__DIR__ . '/../../cotizaciones-config.php', __DIR__ . '/config.php'];
+$cfgFile = null;
+foreach ($candidatos as $f) { if (is_file($f)) { $cfgFile = $f; break; } }
+if (!$cfgFile) {
+    out(['error' => 'Falta cotizaciones-config.php en el servidor (copiá config.example.php).'], 500);
 }
-$CFG  = require __DIR__ . '/config.php';
+$CFG  = require $cfgFile;
 $host = strtolower(preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? ''));
 $EMP  = $CFG['empresas'][$host] ?? null;
 if (!$EMP) {
