@@ -28,6 +28,7 @@ header{background:var(--band);color:#fff;padding:22px 0 26px}
 header .wrap{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
 header h1{font-size:clamp(28px,4.5vw,44px)}
 header p{margin:6px 0 0;color:#b9c4e4;max-width:60ch}
+header .emp{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:99px;background:#ffffff1f;color:#fff;font-weight:600;font-size:15px}
 .hbtns{display:flex;gap:8px;flex-wrap:wrap}
 .ghost{background:transparent;border:1px solid #4a5d92;color:#fff;border-radius:10px;padding:10px 14px;min-height:44px}
 .ghost:hover{border-color:#fff}
@@ -46,6 +47,7 @@ header p{margin:6px 0 0;color:#b9c4e4;max-width:60ch}
   <div class="wrap">
     <div>
       <h1>Seguimiento de cotizaciones</h1>
+      <div class="emp" id="hEmp" hidden></div>
       <p>Subí el PDF de Tango, completá cómo se mandó y la app te avisa a quién hay que volver a escribir.</p>
     </div>
     <div class="hbtns">
@@ -172,7 +174,12 @@ header p{margin:6px 0 0;color:#b9c4e4;max-width:60ch}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel);flex-wrap:wrap}
 .seg button{border:0;background:transparent;padding:8px 12px;min-height:42px;font-size:15px;border-right:1px solid var(--line)}
 .seg button:last-child{border-right:0}
-.seg button[aria-pressed=true]{background:var(--band);color:#fff}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff;font-weight:700;box-shadow:inset 0 -3px 0 #0003}
+.seg button[aria-pressed=true]::before{content:"✓ "}
+.seg button[data-v=Pendiente][aria-pressed=true]{background:#b25e00}
+.seg button[data-v=Aprobada][aria-pressed=true]{background:#0f7a4a}
+.seg button[data-v=Rechazada][aria-pressed=true]{background:#5b6272}
+.seg button[aria-pressed=false]:hover{background:light-dark(#eef1f8,#1b2a55)}
 table{width:100%;border-collapse:collapse;margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
 th{font-size:13px;color:var(--mute);font-weight:600}
@@ -273,6 +280,7 @@ dialog::backdrop{background:#0b1f4bb0}
 <dialog id="cfg">
   <div class="dh"><div><h2>Configuración</h2><p>Se guarda en este navegador.</p></div><button class="x" id="cX" aria-label="Cerrar">×</button></div>
   <div class="db">
+    <label class="fl"><span>Nombre de la empresa</span><input id="cEmp" maxlength="80" placeholder="Ej.: Oleohidráulica GEA"></label>
     <label class="fl"><span>Quiénes cotizan (separados por coma)</span><input id="cNames"></label>
     <label class="fl"><span>Días hasta el primer seguimiento</span><input id="cDays" type="number" min="1" max="30"></label>
     <label class="fl"><span>Mensaje de seguimiento</span><textarea id="cMsg"></textarea></label>
@@ -389,8 +397,10 @@ async function handleFiles(files){
 function msg(t,html){const m=$('msg');if(html)m.innerHTML=t;else m.textContent=t}
 
 /* ---------- render ---------- */
-function seg(el,opts,val,cb){el.innerHTML=opts.map(o=>`<button type="button" aria-pressed="${o===val}">${esc(o)}</button>`).join('');[...el.children].forEach((b,i)=>b.onclick=()=>cb(opts[i]))}
+function seg(el,opts,val,cb){el.innerHTML=opts.map(o=>`<button type="button" data-v="${esc(o)}" aria-pressed="${o===val}">${esc(o)}</button>`).join('');[...el.children].forEach((b,i)=>b.onclick=()=>cb(opts[i]))}
+function showEmp(){const n=cfg.empresa||'';$('hEmp').textContent=n;$('hEmp').hidden=!n;if(n){$('lTit').textContent=n;document.title='Cotizaciones · '+n}}
 function render(){
+  showEmp();
   try{report()}catch(e){console.error(e)}
   const all=[...mem.cots.values()].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||b.numero.localeCompare(a.numero));
   const t=today();
@@ -501,9 +511,9 @@ dz.addEventListener('drop',e=>handleFiles(e.dataTransfer.files));
 dz.addEventListener('click',e=>{if(e.target===dz)e.preventDefault()});
 $('bManual').onclick=async()=>{const c=blank({});c.hist=[{t:nowStamp(),a:'Cargada a mano'}];await put(c);render();openDlg(c.numero,'manual')};
 $('bClear').onclick=async()=>{for(const c of [...mem.cots.values()])if(c.ejemplo)await del(c.numero);render()};
-$('bCfg').onclick=()=>{$('cNames').value=cfg.names.join(', ');$('cDays').value=cfg.days;$('cMsg').value=cfg.msg;$('cfg').showModal()};
+$('bCfg').onclick=()=>{$('cEmp').value=cfg.empresa||'';$('cNames').value=cfg.names.join(', ');$('cDays').value=cfg.days;$('cMsg').value=cfg.msg;$('cfg').showModal()};
 $('cX').onclick=()=>$('cfg').close();
-$('cSave').onclick=async()=>{const n=$('cNames').value.split(',').map(s=>s.trim()).filter(Boolean);if(n.length)cfg.names=n;cfg.days=Math.max(1,parseInt($('cDays').value)||2);cfg.msg=$('cMsg').value.trim()||cfg.msg;await saveCfg();$('cfg').close();render()};
+$('cSave').onclick=async()=>{const n=$('cNames').value.split(',').map(s=>s.trim()).filter(Boolean);if(n.length)cfg.names=n;cfg.days=Math.max(1,parseInt($('cDays').value)||2);cfg.msg=$('cMsg').value.trim()||cfg.msg;cfg.empresa=$('cEmp').value.trim();await saveCfg();showEmp();$('cfg').close();render()};
 
 
 /* ---------- informes ---------- */
@@ -588,7 +598,7 @@ $('cPass').onclick=async()=>{$('cPmsg').textContent='';try{await api('password',
   if(/^https?:$/.test(location.protocol)){try{const r=await fetch('api.php?action=ping',{credentials:'same-origin'});if((r.headers.get('content-type')||'').includes('json')){ping=await r.json().catch(()=>({error:'Respuesta inválida del servidor.'}));if(!r.ok)ping={error:ping.error||('Error '+r.status)}}}catch(e){}}
   if(ping&&!ping.ok){$('login').hidden=false;$('lForm').innerHTML='<h1>No se puede abrir la app</h1><p></p><p>Avisale a quien administra el sistema. Los datos no se perdieron.</p>';$('lForm').querySelector('p').textContent='El servidor respondió: '+ping.error;return}
   if(ping&&ping.ok){
-    SERVER=true;$('bOut').hidden=false;$('cPassW').hidden=false;if(ping.empresa){$('lTit').textContent=ping.empresa;document.title='Cotizaciones · '+ping.empresa}
+    SERVER=true;$('bOut').hidden=false;$('cPassW').hidden=false;if(ping.empresa){cfg.empresa=cfg.empresa||ping.empresa;$('lTit').textContent=ping.empresa;document.title='Cotizaciones · '+ping.empresa}
     if(!ping.auth){render();showLogin();return}
     try{await loadServer()}catch(e){netErr(e)}
     const refresh=()=>{if(!$('dlg').open&&$('login').hidden&&!document.hidden)loadServer().catch(()=>{})};

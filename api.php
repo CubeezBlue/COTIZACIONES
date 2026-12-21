@@ -111,7 +111,8 @@ try {
 
     case 'ping':
         crear_tablas();
-        out(['ok' => true, 'auth' => !empty($_SESSION['ok'][$host]), 'empresa' => $EMP['nombre'] ?? '']);
+        $cf = json_decode(ajuste('cfg') ?? 'null', true);
+        out(['ok' => true, 'auth' => !empty($_SESSION['ok'][$host]), 'empresa' => (is_array($cf) && !empty($cf['empresa'])) ? $cf['empresa'] : ($EMP['nombre'] ?? '')]);
 
     case 'login':
         requiere_post();
@@ -159,6 +160,8 @@ try {
             if (is_array($c)) $cots[] = $c;
         }
         $cfg = json_decode(ajuste('cfg') ?? 'null', true);
+        if (is_array($cfg) && empty($cfg['empresa'])) $cfg['empresa'] = $EMP['nombre'] ?? '';
+        if (!is_array($cfg)) $cfg = ['empresa' => $EMP['nombre'] ?? ''];
         out(['cots' => $cots, 'cfg' => $cfg]);
 
     case 'save':
@@ -237,6 +240,7 @@ try {
             'names' => array_slice($names, 0, 20) ?: ['Nico', 'Nati', 'Carla'],
             'days'  => max(1, min(60, (int)($c['days'] ?? 2))),
             'msg'   => mb_substr((string)($c['msg'] ?? ''), 0, 1000),
+            'empresa' => mb_substr(trim((string)($c['empresa'] ?? '')), 0, 80),
         ];
         set_ajuste('cfg', json_encode($limpio, JSON_UNESCAPED_UNICODE));
         out(['ok' => true]);
