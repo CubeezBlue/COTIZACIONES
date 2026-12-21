@@ -585,7 +585,8 @@ $('bOut').onclick=async()=>{try{await fetch('api.php?action=logout',{method:'POS
 $('cPass').onclick=async()=>{$('cPmsg').textContent='';try{await api('password',{json:{actual:$('cPa').value,nueva:$('cPn').value}});$('cPa').value=$('cPn').value='';$('cPmsg').textContent='Clave cambiada.'}catch(e){$('cPmsg').textContent=e.message==='auth'?'':e.message}};
 (async()=>{
   let ping=null;
-  if(/^https?:$/.test(location.protocol)){try{const r=await fetch('api.php?action=ping',{credentials:'same-origin'});if(r.ok&&(r.headers.get('content-type')||'').includes('json'))ping=await r.json()}catch(e){}}
+  if(/^https?:$/.test(location.protocol)){try{const r=await fetch('api.php?action=ping',{credentials:'same-origin'});if((r.headers.get('content-type')||'').includes('json')){ping=await r.json().catch(()=>({error:'Respuesta inválida del servidor.'}));if(!r.ok)ping={error:ping.error||('Error '+r.status)}}}catch(e){}}
+  if(ping&&!ping.ok){$('login').hidden=false;$('lForm').innerHTML='<h1>No se puede abrir la app</h1><p></p><p>Avisale a quien administra el sistema. Los datos no se perdieron.</p>';$('lForm').querySelector('p').textContent='El servidor respondió: '+ping.error;return}
   if(ping&&ping.ok){
     SERVER=true;$('bOut').hidden=false;$('cPassW').hidden=false;if(ping.empresa){$('lTit').textContent=ping.empresa;document.title='Cotizaciones · '+ping.empresa}
     if(!ping.auth){render();showLogin();return}
